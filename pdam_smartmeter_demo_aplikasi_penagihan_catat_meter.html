@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0284c7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PDAM SmartMeter — Sistem Pencatatan Meter & Penagihan Air</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono (untuk struk thermal) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Roboto', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            pdam: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              800: '#075985',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar agar rapi di desktop & mobile */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Animasi masuk halus untuk tab & modal */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.22s ease-out forwards;
+    }
+
+    /* Efek aktif ala Material Design 3 */
+    .m3-tap:active {
+      transform: scale(0.97);
+      transition: transform 0.1s ease;
+    }
+
+    /* Print Styling: Hanya cetak Struk Thermal 58mm */
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #thermal-receipt-printable,
+      #thermal-receipt-printable * {
+        visibility: visible !important;
+      }
+      #thermal-receipt-printable {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 58mm !important;
+        padding: 4mm !important;
+        margin: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        box-shadow: none !important;
+        border: none !important;
+        font-size: 11px !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-slate-200 via-sky-100 to-cyan-100 min-h-screen flex items-center justify-center font-sans text-slate-800 antialiased md:py-6 md:px-4">
+
+  <!-- Container Utama: Full-screen di HP, Frame Smartphone Android di Desktop -->
+  <div id="app-shell" class="relative w-full h-[100dvh] md:h-[844px] md:max-w-[412px] bg-[#f1f5f9] md:rounded-[2.5rem] md:shadow-[0_25px_70px_-15px_rgba(3,105,161,0.35)] md:border-[8px] md:border-slate-900 flex flex-col overflow-hidden">
+
+    <!-- Status Bar Simulasi (Hanya tampil di layar desktop agar terasa seperti HP Android) -->
+    <div class="hidden md:flex items-center justify-between px-6 pt-2.5 pb-1 bg-[#0369a1] text-white text-[11px] font-medium select-none">
+      <span id="clock-status">09:47</span>
+      <div class="w-20 h-4 bg-slate-900 rounded-full mx-auto"></div>
+      <div class="flex items-center gap-1.5">
+        <span>5G</span>
+        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21L15.6 16.2C14.6 15.45 13.35 15 12 15C10.65 15 9.4 15.45 8.4 16.2L12 21ZM12 3C7.95 3 4.21 4.34 1.2 6.6L3 9C5.5 7.12 8.62 6 12 6C15.38 6 18.5 7.12 21 9L22.8 6.6C19.79 4.34 16.05 3 12 3ZM12 9C9.3 9 6.81 9.89 4.8 11.4L6.6 13.8C8.1 12.67 9.97 12 12 12C14.03 12 15.9 12.67 17.4 13.8L19.2 11.4C17.19 9.89 14.7 9 12 9Z"/></svg>
+        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg>
+      </div>
+    </div>
+
+    <!-- Android Top AppBar -->
+    <header class="bg-gradient-to-r from-[#0284c7] to-[#0369a1] text-white px-4 pt-3 pb-4 shadow-md z-20 shrink-0">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/20 shadow-inner">
+            <!-- Ikon Tetes Air PDAM -->
+            <svg class="w-6 h-6 text-cyan-200" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base font-bold tracking-tight leading-tight">PDAM SmartMeter</h1>
+            <p class="text-[11px] text-sky-100/90 font-medium">Petugas: Budi Santoso • Zona Timur</p>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/25 border border-cyan-300/30 text-[11px] font-semibold text-cyan-50">
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse"></span>
+            Des 2026
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content Area -->
+    <main id="main-content" class="flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-24 space-y-4">
+      <!-- Konten tab akan dirender secara dinamis oleh JavaScript -->
+    </main>
+
+    <!-- Bottom Navigation Bar (Material Design 3) -->
+    <nav class="bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 py-2 flex items-center justify-around shrink-0 z-20 shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+      <button onclick="switchTab('beranda')" data-tab="beranda" class="nav-btn group flex flex-col items-center justify-center w-1/4 py-1 rounded-xl transition-all">
+        <div class="nav-pill px-4 py-1 rounded-full transition-colors mb-0.5">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        </div>
+        <span class="text-[11px] font-semibold">Beranda</span>
+      </button>
+
+      <button onclick="switchTab('catat')" data-tab="catat" class="nav-btn group flex flex-col items-center justify-center w-1/4 py-1 rounded-xl transition-all">
+        <div class="nav-pill px-4 py-1 rounded-full transition-colors mb-0.5">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </div>
+        <span class="text-[11px] font-semibold">Catat Meter</span>
+      </button>
+
+      <button onclick="switchTab('tagihan')" data-tab="tagihan" class="nav-btn group flex flex-col items-center justify-center w-1/4 py-1 rounded-xl transition-all">
+        <div class="nav-pill px-4 py-1 rounded-full transition-colors mb-0.5 relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span id="badge-unpaid" class="hidden absolute -top-0.5 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white"></span>
+        </div>
+        <span class="text-[11px] font-semibold">Tagihan</span>
+      </button>
+
+      <button onclick="switchTab('pelanggan')" data-tab="pelanggan" class="nav-btn group flex flex-col items-center justify-center w-1/4 py-1 rounded-xl transition-all">
+        <div class="nav-pill px-4 py-1 rounded-full transition-colors mb-0.5">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        </div>
+        <span class="text-[11px] font-semibold">Pelanggan</span>
+      </button>
+    </nav>
+
+    <!-- Toast Notification (Pengganti alert) -->
+    <div id="toast-container" class="pointer-events-none fixed md:absolute bottom-20 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-[360px] flex flex-col items-center gap-2"></div>
+
+    <!-- Modal Overlay Container -->
+    <div id="modal-overlay" class="hidden fixed md:absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-40 flex items-end md:items-center justify-center p-0 md:p-4 transition-opacity">
+      <div id="modal-box" class="bg-white w-full md:max-w-[380px] rounded-t-3xl md:rounded-3xl max-h-[88%] flex flex-col overflow-hidden shadow-2xl animate-fade-up">
+        <!-- Konten modal dirender dinamis -->
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * PDAM SMARTMETER - CLIENT-SIDE APPLICATION (100% STATIC / LOCALSTORAGE)
+     * =========================================================================
+     */
+
+    const STORAGE_KEY = 'pdam_smartmeter_data_v1';
+    const CURRENT_PERIOD = 'Desember 2026';
+
+    // Konfigurasi Tarif Progresif PDAM
+    const TARIF_CONFIG = {
+      R1: {
+        label: 'R1 - Rumah Tangga',
+        short: 'R1',
+        b1: 2500, // 0 - 10 m3
+        b2: 3500, // 11 - 20 m3
+        b3: 5000, // > 20 m3
+        admin: 10000
+      },
+      R2: {
+        label: 'R2 - Menengah',
+        short: 'R2',
+        b1: 3500,
+        b2: 4800,
+        b3: 6500,
+        admin: 15000
+      },
+      N1: {
+        label: 'N1 - Niaga / Usaha',
+        short: 'N1',
+        b1: 5000,
+        b2: 7000,
+        b3: 9500,
+        admin: 25000
+      }
+    };
+
+    // Data Contoh Awal (6 Pelanggan Realistis Indonesia)
+    function getInitialSeedData() {
+      return {
+        customers: [
+          {
+            id: 'c1',
+            noSambungan: '01-00241',
+            nama: 'Slamet Riyadi',
+            noHp: '6281234567801',
+            alamat: 'Jl. Melati No. 14, Kel. Banjaran',
+            golongan: 'R1',
+            standLalu: 1240,
+            standTerakhir: 1258
+          },
+          {
+            id: 'c2',
+            noSambungan: '01-00242',
+            nama: 'Siti Aminah',
+            noHp: '6281234567802',
+            alamat: 'Jl. Kenanga Gang II No. 8, Zona Timur',
+            golongan: 'R1',
+            standLalu: 845,
+            standTerakhir: 869
+          },
+          {
+            id: 'c3',
+            noSambungan: '01-00243',
+            nama: 'Warung Makan Bu Yanti',
+            noHp: '6281234567803',
+            alamat: 'Jl. Raya Dhoho No. 52, Zona Timur',
+            golongan: 'N1',
+            standLalu: 2150,
+            standTerakhir: 2185
+          },
+          {
+            id: 'c4',
+            noSambungan: '01-00244',
+            nama: 'Hendra Wijaya',
+            noHp: '6281234567804',
+            alamat: 'Perum Bumi Asri Blok C-12',
+            golongan: 'R2',
+            standLalu: 1620,
+            standTerakhir: 1642
+          },
+          {
+            id: 'c5',
+            noSambungan: '01-00245',
+            nama: 'Ahmad Fauzi',
+            noHp: '6281234567805',
+            alamat: 'Jl. Mawar No. 27, RT 03/RW 05',
+            golongan: 'R1',
+            standLalu: 910,
+            standTerakhir: 910
+          },
+          {
+            id: 'c6',
+            noSambungan: '01-00246',
+            nama: 'Dewi Lestari',
+            noHp: '6281234567806',
+            alamat: 'Perum Griya Indah Blok A-04',
+            golongan: 'R2',
+            standLalu: 1405,
+            standTerakhir: 1405
+          }
+        ],
+        bills: [
+          buildBillObject('b1', 'c1', '01-00241', 'Slamet Riyadi', 'R1', 1240, 1258, 'Normal', 'Lunas', 'Tunai Petugas', '2026-12-05 09:15', null),
+          buildBillObject('b2', 'c2', '01-00242', 'Siti Aminah', 'R1', 845, 869, 'Normal', 'Belum Bayar', null, '2026-12-06 10:30', null),
+          buildBillObject('b3', 'c3', '01-00243', 'Warung Makan Bu Yanti', 'N1', 2150, 2185, 'Normal', 'Belum Bayar', null, '2026-12-07 11:05', null),
+          buildBillObject('b4', 'c4', '01-00244', 'Hendra Wijaya', 'R2', 1620, 1642, 'Kaca Buram', 'Lunas', 'QRIS', '2026-12-08 08:45', null)
+        ]
+      };
+    }
+
+    // Helper: Kalkulasi Tarif Progresif PDAM
+    function calculateProgressiveTariff(golongan, pemakaian) {
+      const cfg = TARIF_CONFIG[golongan] || TARIF_CONFIG.R1;
+      const usage = Math.max(0, Number(pemakaian) || 0);
+
+      const m1 = Math.min(usage, 10);
+      const m2 = Math.min(Math.max(usage - 10, 0), 10);
+      const m3 = Math.max(usage - 20, 0);
+
+      const cost1 = m1 * cfg.b1;
+      const cost2 = m2 * cfg.b2;
+      const cost3 = m3 * cfg.b3;
+      const subtotal = cost1 + cost2 + cost3;
+      const total = subtotal + cfg.admin;
+
+      return {
+        usage,
+        blocks: [
+          { label: 'Blok 1 (0-10 m³)', m3: m1, rate: cfg.b1, cost: cost1 },
+          { label: 'Blok 2 (11-20 m³)', m3: m2, rate: cfg.b2, cost: cost2 },
+          { label: 'Blok 3 (>20 m³)', m3: m3, rate: cfg.b3, cost: cost3 }
+        ],
+        admin: cfg.admin,
+        subtotal,
+        total
+      };
+    }
+
+    // Helper: Membuat objek tagihan lengkap
+    function buildBillObject(id, customerId, noSambungan, nama, golongan, standAwal, standAkhir, kondisi, status, metodeBayar, tanggalCatat, fotoDataUrl) {
+      const calc = calculateProgressiveTariff(golongan, standAkhir - standAwal);
+      return {
+        id,
+        customerId,
+        noSambungan,
+        nama,
+        golongan,
+        periode: CURRENT_PERIOD,
+        standAwal,
+        standAkhir,
+        pemakaian: calc.usage,
+        rincian: calc,
+        total: calc.total,
+        kondisi,
+        status, // 'Belum Bayar' | 'Lunas'
+        metodeBayar,
+        tanggalCatat,
+        tanggalBayar: status === 'Lunas' ? tanggalCatat : null,
+        fotoDataUrl: fotoDataUrl || null
+      };
+    }
+
+    // State Aplikasi
+    let appData = loadData();
+    let activeTab = 'beranda';
+    let selectedCustomerIdForCatat = '';
+    let catatPhotoDataUrl = null;
+    let billFilterStatus = 'Semua'; // 'Semua' | 'Belum Bayar' | 'Lunas'
+    let billSearchQuery = '';
+
+    // Load & Save LocalStorage
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const seed = getInitialSeedData();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+          return seed;
+        }
+        return JSON.parse(raw);
+      } catch (err) {
+        console.error('Gagal memuat localStorage:', err);
+        return getInitialSeedData();
+      }
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      } catch (err) {
+        showToast('Penyimpanan penuh (foto terlalu besar). Coba gunakan foto lebih kecil.', 'error');
+      }
+    }
+
+    // Format Rupiah
+    function formatRp(num) {
+      return 'Rp ' + (Number(num) || 0).toLocaleString('id-ID');
+    }
+
+    // Format Tanggal & Jam sekarang
+    function getNowFormatted() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    // Toast Notification (Pengganti alert)
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-slate-900 text-white border-emerald-500/40',
+        error: 'bg-rose-600 text-white border-rose-400/40',
+        info: 'bg-sky-700 text-white border-sky-400/40'
+      };
+      const icon = type === 'success'
+        ? '<svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>'
+        : type === 'error'
+        ? '<svg class="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+        : '<svg class="w-4 h-4 text-cyan-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs font-medium animate-fade-up ${colors[type] || colors.success}`;
+      toast.innerHTML = `${icon}<span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 2800);
+    }
+
+    // Navigasi Tab
+    function switchTab(tabName) {
+      activeTab = tabName;
+      updateBottomNavUI();
+      renderCurrentTab();
+      document.getElementById('main-content').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateBottomNavUI() {
+      const unpaidCount = appData.bills.filter(b => b.status === 'Belum Bayar').length;
+      const badge = document.getElementById('badge-unpaid');
+      if (badge) {
+        badge.classList.toggle('hidden', unpaidCount === 0);
+      }
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === activeTab;
+        const pill = btn.querySelector('.nav-pill');
+        if (isCurrent) {
+          btn.classList.add('text-[#0284c7]');
+          btn.classList.remove('text-slate-500');
+          pill.classList.add('bg-sky-100');
+          pill.classList.remove('bg-transparent');
+        } else {
+          btn.classList.remove('text-[#0284c7]');
+          btn.classList.add('text-slate-500');
+          pill.classList.remove('bg-sky-100');
+          pill.classList.add('bg-transparent');
+        }
+      });
+    }
+
+    function renderCurrentTab() {
+      const container = document.getElementById('main-content');
+      if (activeTab === 'beranda') renderBeranda(container);
+      else if (activeTab === 'catat') renderCatatMeter(container);
+      else if (activeTab === 'tagihan') renderTagihan(container);
+      else if (activeTab === 'pelanggan') renderPelanggan(container);
+    }
+
+    // =========================================================================
+    // TAB 1: BERANDA (DASHBOARD)
+    // =========================================================================
+    function renderBeranda(container) {
+      const totalPelanggan = appData.customers.length;
+      const recordedIds = new Set(appData.bills.map(b => b.customerId));
+      const recordedCount = recordedIds.size;
+      const progressPct = totalPelanggan > 0 ? Math.round((recordedCount / totalPelanggan) * 100) : 0;
+
+      const totalTerkumpul = appData.bills
+        .filter(b => b.status === 'Lunas')
+        .reduce((sum, b) => sum + b.total, 0);
+
+      const totalBelumLunas = appData.bills
+        .filter(b => b.status === 'Belum Bayar')
+        .reduce((sum, b) => sum + b.total, 0);
+
+      const antrean = appData.customers.filter(c => !recordedIds.has(c.id));
+
+      container.innerHTML = `
+        <div class="animate-fade-up space-y-4">
+          <!-- Kartu Ringkasan 2x2 -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Pelanggan</span>
+                <span class="w-7 h-7 rounded-lg bg-sky-50 text-[#0284c7] flex items-center justify-center">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                </span>
+              </div>
+              <p class="text-xl font-extrabold text-slate-800">${totalPelanggan}</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Aktif Zona Timur</p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Tercatat</span>
+                <span class="w-7 h-7 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </span>
+              </div>
+              <p class="text-xl font-extrabold text-slate-800">${recordedCount}<span class="text-sm font-semibold text-slate-400">/${totalPelanggan}</span></p>
+              <p class="text-[11px] text-cyan-600 font-medium mt-0.5">${progressPct}% selesai</p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Terkumpul</span>
+                <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </span>
+              </div>
+              <p class="text-base font-extrabold text-emerald-600 truncate">${formatRp(totalTerkumpul)}</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Tagihan lunas</p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Belum Lunas</span>
+                <span class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </span>
+              </div>
+              <p class="text-base font-extrabold text-rose-600 truncate">${formatRp(totalBelumLunas)}</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Menunggu bayar</p>
+            </div>
+          </div>
+
+          <!-- Progress Bar Target Pencatatan -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <h2 class="text-xs font-bold text-slate-800">Target Pencatatan ${CURRENT_PERIOD}</h2>
+                <p class="text-[11px] text-slate-500">${antrean.length} pelanggan belum dicatat bulan ini</p>
+              </div>
+              <span class="text-sm font-extrabold text-[#0284c7]">${progressPct}%</span>
+            </div>
+            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-[#0284c7] to-[#06b6d4] rounded-full transition-all duration-500" style="width: ${progressPct}%"></div>
+            </div>
+          </div>
+
+          <!-- Tombol Aksi Cepat -->
+          <div class="grid grid-cols-2 gap-3">
+            <button onclick="switchTab('catat')" class="m3-tap flex items-center justify-center gap-2 bg-[#0284c7] hover:bg-[#0369a1] text-white font-semibold text-xs py-3.5 px-3 rounded-2xl shadow-md shadow-sky-600/20">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              <span>Catat Meter</span>
+            </button>
+            <button onclick="openUnpaidBills()" class="m3-tap flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs py-3.5 px-3 rounded-2xl shadow-sm">
+              <svg class="w-4 h-4 text-rose-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+              <span>Tagihan Belum Lunas</span>
+            </button>
+          </div>
+
+          <!-- Antrean Catat Meter Hari Ini -->
+          <div>
+            <div class="flex items-center justify-between mb-2.5 px-1">
+              <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Antrean Catat Meter Hari Ini</h3>
+              <span class="text-[11px] font-semibold text-[#0284c7] bg-sky-100 px-2 py-0.5 rounded-full">${antrean.length} tersisa</span>
+            </div>
+
+            ${antrean.length === 0 ? `
+              <div class="bg-emerald-50 border border-emerald-200/70 rounded-2xl p-5 text-center">
+                <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-2">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                </div>
+                <p class="text-sm font-bold text-emerald-800">Semua Meteran Tercatat!</p>
+                <p class="text-xs text-emerald-600 mt-0.5">Target pencatatan bulan ${CURRENT_PERIOD} telah terpenuhi 100%.</p>
+              </div>
+            ` : `
+              <div class="space-y-2.5">
+                ${antrean.map(c => `
+                  <div onclick="jumpToCatat('${c.id}')" class="m3-tap cursor-pointer bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 hover:border-sky-300 transition flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2">
+                        <span class="text-[11px] font-mono font-bold text-[#0284c7] bg-sky-50 px-2 py-0.5 rounded-md">${c.noSambungan}</span>
+                        <span class="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">${c.golongan}</span>
+                      </div>
+                      <p class="text-sm font-bold text-slate-800 truncate mt-1">${c.nama}</p>
+                      <p class="text-[11px] text-slate-500 truncate">${c.alamat}</p>
+                    </div>
+                    <div class="shrink-0 flex flex-col items-end">
+                      <span class="text-[10px] text-slate-400">Stand Lalu</span>
+                      <span class="text-xs font-bold font-mono text-slate-700">${c.standLalu} m³</span>
+                      <span class="mt-1.5 text-[11px] font-semibold text-[#0284c7] flex items-center gap-0.5">
+                        Catat
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                      </span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function openUnpaidBills() {
+      billFilterStatus = 'Belum Bayar';
+      switchTab('tagihan');
+    }
+
+    function jumpToCatat(customerId) {
+      selectedCustomerIdForCatat = customerId;
+      catatPhotoDataUrl = null;
+      switchTab('catat');
+    }
+
+    // =========================================================================
+    // TAB 2: CATAT METER (PENCATATAN LAPANGAN)
+    // =========================================================================
+    function renderCatatMeter(container) {
+      const recordedIds = new Set(appData.bills.map(b => b.customerId));
+      const selectedCust = appData.customers.find(c => c.id === selectedCustomerIdForCatat) || null;
+
+      container.innerHTML = `
+        <div class="animate-fade-up space-y-4">
+          <!-- Pilih Pelanggan + Scan QR -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-slate-700 uppercase tracking-wide">Pilih Pelanggan</label>
+              <button type="button" onclick="simulateScanQR()" class="m3-tap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-50 text-cyan-700 border border-cyan-200 text-xs font-bold hover:bg-cyan-100">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                Scan QR Meter
+              </button>
+            </div>
+
+            <select id="select-customer" onchange="onSelectCustomerCatat(this.value)" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0284c7] focus:bg-white">
+              <option value="">-- Cari / Pilih Pelanggan --</option>
+              ${appData.customers.map(c => {
+                const isDone = recordedIds.has(c.id);
+                return `<option value="${c.id}" ${c.id === selectedCustomerIdForCatat ? 'selected' : ''}>
+                  ${c.noSambungan} - ${c.nama} ${isDone ? '(Sudah Dicatat)' : '(Belum)'}
+                </option>`;
+              }).join('')}
+            </select>
+
+            ${selectedCust ? `
+              <div class="bg-sky-50/70 border border-sky-100 rounded-xl p-3 space-y-1.5 text-xs">
+                <div class="flex justify-between">
+                  <span class="text-slate-500">No. Sambungan</span>
+                  <span class="font-mono font-bold text-[#0284c7]">${selectedCust.noSambungan}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-500">Golongan Tarif</span>
+                  <span class="font-semibold text-slate-800">${TARIF_CONFIG[selectedCust.golongan].label}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-500">Alamat</span>
+                  <span class="font-medium text-slate-700 text-right max-w-[60%]">${selectedCust.alamat}</span>
+                </div>
+                <div class="pt-1.5 mt-1.5 border-t border-sky-200/60 flex justify-between items-center">
+                  <span class="font-semibold text-slate-600">Stand Meter Bulan Lalu</span>
+                  <span class="font-mono text-sm font-extrabold text-slate-900 bg-white px-2.5 py-0.5 rounded-lg border border-sky-200">${selectedCust.standLalu} m³</span>
+                </div>
+              </div>
+            ` : `
+              <p class="text-xs text-slate-400 text-center py-2">Pilih pelanggan dari daftar di atas atau tekan <b>Scan QR Meter</b> untuk demo cepat.</p>
+            `}
+          </div>
+
+          ${selectedCust ? `
+            <!-- Form Input Stand Meter & Kalkulasi Real-Time -->
+            <form id="form-catat-meter" onsubmit="handleSaveCatatMeter(event)" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Stand Meter Baru (m³)</label>
+                <div class="relative">
+                  <input
+                    id="input-stand-baru"
+                    type="number"
+                    inputmode="numeric"
+                    min="0"
+                    required
+                    placeholder="Contoh: ${selectedCust.standLalu + 18}"
+                    oninput="updateRealtimeCalc()"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3.5 text-lg font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0284c7] pr-14"
+                  />
+                  <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">m³</span>
+                </div>
+                <div id="stand-validation-msg" class="mt-1.5 text-xs"></div>
+              </div>
+
+              <!-- Box Kalkulasi Real-time -->
+              <div id="realtime-calc-box" class="hidden bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 space-y-2 text-xs">
+                <!-- Diisi oleh updateRealtimeCalc() -->
+              </div>
+
+              <!-- Kondisi Meteran -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Kondisi Meteran</label>
+                <select id="input-kondisi" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0284c7]">
+                  <option value="Normal">Normal</option>
+                  <option value="Kaca Buram">Kaca Buram</option>
+                  <option value="Rumah Kosong/Terkunci">Rumah Kosong / Terkunci</option>
+                  <option value="Meter Rusak">Meter Rusak</option>
+                </select>
+              </div>
+
+              <!-- Foto Meteran (Kamera Android / Contoh Desktop) -->
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <label class="text-xs font-bold text-slate-700">Foto Bukti Meteran</label>
+                  <button type="button" onclick="useSampleMeterPhoto()" class="text-[11px] font-semibold text-[#0284c7] hover:underline">
+                    Gunakan Foto Contoh
+                  </button>
+                </div>
+
+                <label class="m3-tap flex flex-col items-center justify-center w-full border-2 border-dashed border-slate-300 hover:border-[#0284c7] rounded-2xl p-4 cursor-pointer bg-slate-50/70 transition">
+                  <input id="input-foto-meter" type="file" accept="image/*" capture="environment" onchange="handlePhotoUpload(event)" class="hidden" />
+                  <div id="photo-preview-container" class="w-full flex flex-col items-center">
+                    ${catatPhotoDataUrl ? `
+                      <img src="${catatPhotoDataUrl}" alt="Preview Meteran" class="w-full h-36 object-cover rounded-xl border border-slate-200 mb-2" />
+                      <span class="text-[11px] font-semibold text-[#0284c7]">Ketuk untuk ganti foto</span>
+                    ` : `
+                      <div class="w-10 h-10 rounded-full bg-sky-100 text-[#0284c7] flex items-center justify-center mb-1.5">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                      </div>
+                      <span class="text-xs font-semibold text-slate-600">Ambil Foto / Buka Kamera</span>
+                      <span class="text-[10px] text-slate-400 mt-0.5">Mendukung kamera belakang Android</span>
+                    `}
+                  </div>
+                </label>
+              </div>
+
+              <!-- Submit Button -->
+              <button id="btn-submit-catat" type="submit" class="m3-tap w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#0284c7] to-[#0369a1] text-white font-bold text-sm shadow-lg shadow-sky-600/25 disabled:opacity-50 disabled:cursor-not-allowed">
+                Simpan Pencatatan & Buat Tagihan
+              </button>
+            </form>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function onSelectCustomerCatat(custId) {
+      selectedCustomerIdForCatat = custId;
+      catatPhotoDataUrl = null;
+      renderCatatMeter(document.getElementById('main-content'));
+    }
+
+    function simulateScanQR() {
+      const recordedIds = new Set(appData.bills.map(b => b.customerId));
+      const target = appData.customers.find(c => !recordedIds.has(c.id)) || appData.customers[0];
+      if (!target) {
+        showToast('Belum ada data pelanggan.', 'error');
+        return;
+      }
+      selectedCustomerIdForCatat = target.id;
+      catatPhotoDataUrl = null;
+      showToast(`QR Meter Terdeteksi: ${target.noSambungan} (${target.nama})`, 'info');
+      renderCatatMeter(document.getElementById('main-content'));
+    }
+
+    function updateRealtimeCalc() {
+      const cust = appData.customers.find(c => c.id === selectedCustomerIdForCatat);
+      if (!cust) return;
+
+      const inputEl = document.getElementById('input-stand-baru');
+      const msgEl = document.getElementById('stand-validation-msg');
+      const boxEl = document.getElementById('realtime-calc-box');
+      const submitBtn = document.getElementById('btn-submit-catat');
+
+      const val = inputEl.value.trim();
+      if (val === '') {
+        msgEl.innerHTML = '';
+        boxEl.classList.add('hidden');
+        submitBtn.disabled = false;
+        return;
+      }
+
+      const standBaru = Number(val);
+      const pemakaian = standBaru - cust.standLalu;
+
+      if (standBaru < cust.standLalu) {
+        msgEl.innerHTML = `<span class="text-rose-600 font-semibold flex items-center gap-1">⚠️ Error: Stand Baru (${standBaru}) tidak boleh lebih kecil dari Stand Lalu (${cust.standLalu}).</span>`;
+        boxEl.classList.add('hidden');
+        submitBtn.disabled = true;
+        return;
+      }
+
+      submitBtn.disabled = false;
+
+      if (pemakaian > 50) {
+        msgEl.innerHTML = `<span class="text-amber-600 font-semibold flex items-center gap-1">⚠️ Peringatan Anomali: Pemakaian tinggi (${pemakaian} m³). Pastikan angka meteran benar!</span>`;
+      } else {
+        msgEl.innerHTML = `<span class="text-emerald-600 font-semibold">✓ Pemakaian valid: ${pemakaian} m³</span>`;
+      }
+
+      const calc = calculateProgressiveTariff(cust.golongan, pemakaian);
+      boxEl.classList.remove('hidden');
+      boxEl.innerHTML = `
+        <div class="flex justify-between items-center pb-2 border-b border-slate-200">
+          <span class="font-bold text-slate-700">Rincian Biaya (${cust.golongan})</span>
+          <span class="font-mono font-bold text-[#0284c7]">${pemakaian} m³</span>
+        </div>
+        ${calc.blocks.map(b => b.m3 > 0 ? `
+          <div class="flex justify-between text-slate-600">
+            <span>${b.label} (${b.m3} × ${formatRp(b.rate)})</span>
+            <span class="font-mono font-semibold">${formatRp(b.cost)}</span>
+          </div>
+        ` : '').join('')}
+        <div class="flex justify-between text-slate-600">
+          <span>Biaya Beban / Admin</span>
+          <span class="font-mono font-semibold">${formatRp(calc.admin)}</span>
+        </div>
+        <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-sm">
+          <span class="font-bold text-slate-800">Estimasi Tagihan</span>
+          <span class="font-extrabold text-[#0284c7]">${formatRp(calc.total)}</span>
+        </div>
+      `;
+    }
+
+    function handlePhotoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        // Kompresi ringan menggunakan canvas agar aman di localStorage
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const maxW = 480;
+          const scale = Math.min(1, maxW / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          catatPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.7);
+          updatePhotoPreviewUI();
+          showToast('Foto meteran berhasil dilampirkan', 'success');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Membuat gambar contoh meteran air menggunakan Canvas (100% offline/tanpa URL eksternal)
+    function useSampleMeterPhoto() {
+      const cust = appData.customers.find(c => c.id === selectedCustomerIdForCatat);
+      const standInput = document.getElementById('input-stand-baru')?.value;
+      const angka = standInput || (cust ? cust.standLalu + 18 : 1280);
+      const padded = String(angka).padStart(5, '0');
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 480;
+      canvas.height = 280;
+      const ctx = canvas.getContext('2d');
+
+      // Background body meteran biru PDAM
+      ctx.fillStyle = '#0369a1';
+      ctx.fillRect(0, 0, 480, 280);
+
+      // Lingkaran kaca meteran
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(240, 140, 115, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.stroke();
+
+      // Label PDAM
+      ctx.fillStyle = '#0284c7';
+      ctx.font = 'bold 16px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PDAM SMARTMETER', 240, 82);
+
+      // Kotak angka odometer
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(145, 108, 190, 44);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px monospace';
+      ctx.fillText(padded + ' m³', 240, 139);
+
+      // Watermark tanggal
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px monospace';
+      ctx.fillText(getNowFormatted(), 240, 185);
+      ctx.fillText('FOTO CONTOH DEMO', 240, 205);
+
+      catatPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      updatePhotoPreviewUI();
+      showToast('Foto contoh meteran diterapkan', 'info');
+    }
+
+    function updatePhotoPreviewUI() {
+      const preview = document.getElementById('photo-preview-container');
+      if (preview && catatPhotoDataUrl) {
+        preview.innerHTML = `
+          <img src="${catatPhotoDataUrl}" alt="Preview Meteran" class="w-full h-36 object-cover rounded-xl border border-slate-200 mb-2" />
+          <span class="text-[11px] font-semibold text-[#0284c7]">Ketuk untuk ganti foto</span>
+        `;
+      }
+    }
+
+    function handleSaveCatatMeter(event) {
+      event.preventDefault();
+      const cust = appData.customers.find(c => c.id === selectedCustomerIdForCatat);
+      if (!cust) return;
+
+      const standBaru = Number(document.getElementById('input-stand-baru').value);
+      const kondisi = document.getElementById('input-kondisi').value;
+
+      if (standBaru < cust.standLalu) {
+        showToast('Stand Baru tidak boleh kurang dari Stand Lalu!', 'error');
+        return;
+      }
+
+      // Update stand terakhir pelanggan
+      cust.standTerakhir = standBaru;
+
+      // Cek apakah tagihan bulan ini untuk pelanggan tersebut sudah ada (timpa jika sudah)
+      const existingIdx = appData.bills.findIndex(b => b.customerId === cust.id);
+      const newBill = buildBillObject(
+        existingIdx >= 0 ? appData.bills[existingIdx].id : 'b' + Date.now(),
+        cust.id,
+        cust.noSambungan,
+        cust.nama,
+        cust.golongan,
+        cust.standLalu,
+        standBaru,
+        kondisi,
+        'Belum Bayar',
+        null,
+        getNowFormatted(),
+        catatPhotoDataUrl
+      );
+
+      if (existingIdx >= 0) {
+        appData.bills[existingIdx] = newBill;
+      } else {
+        appData.bills.unshift(newBill);
+      }
+
+      saveData();
+      selectedCustomerIdForCatat = '';
+      catatPhotoDataUrl = null;
+      updateBottomNavUI();
+      showToast(`Pencatatan ${cust.nama} tersimpan & tagihan dibuat!`, 'success');
+      switchTab('tagihan');
+    }
+
+    // =========================================================================
+    // TAB 3: TAGIHAN & PENAGIHAN
+    // =========================================================================
+    function renderTagihan(container) {
+      const filtered = appData.bills.filter(b => {
+        const matchStatus = billFilterStatus === 'Semua' || b.status === billFilterStatus;
+        const q = billSearchQuery.toLowerCase();
+        const matchQuery = !q || b.nama.toLowerCase().includes(q) || b.noSambungan.toLowerCase().includes(q);
+        return matchStatus && matchQuery;
+      });
+
+      container.innerHTML = `
+        <div class="animate-fade-up space-y-3.5">
+          <!-- Search Bar -->
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <input
+              type="text"
+              value="${billSearchQuery}"
+              oninput="onSearchBill(this.value)"
+              placeholder="Cari nama atau no. sambungan..."
+              class="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0284c7] shadow-sm"
+            />
+          </div>
+
+          <!-- Filter Chips -->
+          <div class="flex items-center gap-2">
+            ${['Semua', 'Belum Bayar', 'Lunas'].map(st => {
+              const active = billFilterStatus === st;
+              return `
+                <button onclick="setBillFilter('${st}')" class="m3-tap px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+                  active
+                    ? 'bg-[#0284c7] text-white shadow-sm'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                }">${st}</button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Daftar Tagihan -->
+          ${filtered.length === 0 ? `
+            <div class="bg-white rounded-2xl p-8 text-center border border-slate-100">
+              <p class="text-sm font-bold text-slate-600">Tidak ada tagihan ditemukan</p>
+              <p class="text-xs text-slate-400 mt-1">Coba ubah kata kunci pencarian atau filter status.</p>
+            </div>
+          ` : `
+            <div class="space-y-2.5">
+              ${filtered.map(b => {
+                const isLunas = b.status === 'Lunas';
+                return `
+                  <div onclick="openBillDetailModal('${b.id}')" class="m3-tap cursor-pointer bg-white rounded-2xl p-4 shadow-sm border border-slate-100 hover:border-sky-300 transition">
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                      <div>
+                        <span class="text-[11px] font-mono font-bold text-[#0284c7]">${b.noSambungan}</span>
+                        <h3 class="text-sm font-bold text-slate-800 leading-snug">${b.nama}</h3>
+                      </div>
+                      <span class="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                        isLunas
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-rose-100 text-rose-700'
+                      }">
+                        ${b.status}
+                      </span>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-2.5 border-t border-slate-100">
+                      <div class="text-xs text-slate-500">
+                        Pakai: <span class="font-mono font-bold text-slate-700">${b.pemakaian} m³</span>
+                        <span class="mx-1 text-slate-300">•</span>
+                        <span>${b.golongan}</span>
+                      </div>
+                      <div class="text-right">
+                        <span class="text-sm font-extrabold text-slate-900">${formatRp(b.total)}</span>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function onSearchBill(val) {
+      billSearchQuery = val;
+      renderTagihan(document.getElementById('main-content'));
+    }
+
+    function setBillFilter(status) {
+      billFilterStatus = status;
+      renderTagihan(document.getElementById('main-content'));
+    }
+
+    // Modal Detail Tagihan & Pembayaran
+    function openBillDetailModal(billId) {
+      const bill = appData.bills.find(b => b.id === billId);
+      if (!bill) return;
+      const isLunas = bill.status === 'Lunas';
+
+      openModal(`
+        <div class="px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between shrink-0">
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-800">Detail Tagihan</h3>
+            <p class="text-[11px] text-slate-500">${bill.periode} • ${bill.noSambungan}</p>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200">✕</button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4 text-xs">
+          <!-- Info Utama -->
+          <div class="flex items-center justify-between bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+            <div>
+              <p class="font-bold text-sm text-slate-800">${bill.nama}</p>
+              <p class="text-slate-500 mt-0.5">${TARIF_CONFIG[bill.golongan].label} • Kondisi: ${bill.kondisi}</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${isLunas ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+              ${bill.status}
+            </span>
+          </div>
+
+          <!-- Stand Meter & Rincian -->
+          <div class="space-y-2 bg-white border border-slate-200/80 rounded-2xl p-3.5">
+            <div class="flex justify-between">
+              <span class="text-slate-500">Stand Meter</span>
+              <span class="font-mono font-bold text-slate-800">${bill.standAwal} → ${bill.standAkhir} (${bill.pemakaian} m³)</span>
+            </div>
+            <div class="border-t border-slate-100 pt-2 space-y-1.5">
+              ${bill.rincian.blocks.map(bl => bl.m3 > 0 ? `
+                <div class="flex justify-between text-slate-600">
+                  <span>${bl.label} (${bl.m3} m³)</span>
+                  <span class="font-mono">${formatRp(bl.cost)}</span>
+                </div>
+              ` : '').join('')}
+              <div class="flex justify-between text-slate-600">
+                <span>Biaya Beban / Admin</span>
+                <span class="font-mono">${formatRp(bill.rincian.admin)}</span>
+              </div>
+            </div>
+            <div class="border-t border-slate-200 pt-2 flex justify-between items-center text-sm">
+              <span class="font-bold text-slate-800">Total Tagihan</span>
+              <span class="font-extrabold text-[#0284c7]">${formatRp(bill.total)}</span>
+            </div>
+          </div>
+
+          ${bill.fotoDataUrl ? `
+            <div>
+              <p class="font-bold text-slate-700 mb-1.5">Foto Bukti Meteran</p>
+              <img src="${bill.fotoDataUrl}" alt="Bukti Meter" class="w-full h-32 object-cover rounded-xl border border-slate-200" />
+            </div>
+          ` : ''}
+
+          ${!isLunas ? `
+            <!-- Pilihan Metode Pembayaran -->
+            <div class="bg-sky-50/70 border border-sky-200/70 rounded-2xl p-3.5 space-y-3">
+              <label class="block font-bold text-slate-700">Metode Pembayaran</label>
+              <div class="grid grid-cols-3 gap-2">
+                ${['Tunai Petugas', 'QRIS', 'Transfer Bank'].map((m, idx) => `
+                  <label class="cursor-pointer">
+                    <input type="radio" name="metode-bayar" value="${m}" ${idx === 0 ? 'checked' : ''} class="peer sr-only" />
+                    <div class="text-center py-2 px-1 rounded-xl border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 peer-checked:border-[#0284c7] peer-checked:bg-[#0284c7] peer-checked:text-white transition">
+                      ${m}
+                    </div>
+                  </label>
+                `).join('')}
+              </div>
+              <button onclick="confirmPayment('${bill.id}')" class="m3-tap w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20">
+                ✓ Konfirmasi Pembayaran (${formatRp(bill.total)})
+              </button>
+            </div>
+          ` : `
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-emerald-800 flex items-center justify-between">
+              <span>Dibayar via <b>${bill.metodeBayar || 'Tunai'}</b></span>
+              <span class="font-mono text-[11px]">${bill.tanggalBayar || ''}</span>
+            </div>
+          `}
+
+          <!-- Tombol Lihat Struk Thermal -->
+          <button onclick="openThermalReceiptModal('${bill.id}')" class="m3-tap w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            Lihat Struk Thermal 58mm
+          </button>
+        </div>
+      `);
+    }
+
+    function confirmPayment(billId) {
+      const bill = appData.bills.find(b => b.id === billId);
+      if (!bill) return;
+      const selectedMethod = document.querySelector('input[name="metode-bayar"]:checked')?.value || 'Tunai Petugas';
+
+      bill.status = 'Lunas';
+      bill.metodeBayar = selectedMethod;
+      bill.tanggalBayar = getNowFormatted();
+
+      saveData();
+      updateBottomNavUI();
+      showToast(`Pembayaran ${bill.nama} berhasil dikonfirmasi!`, 'success');
+      renderCurrentTab();
+      openThermalReceiptModal(bill.id);
+    }
+
+    // Modal Struk Thermal 58mm + Print + WhatsApp
+    function openThermalReceiptModal(billId) {
+      const bill = appData.bills.find(b => b.id === billId);
+      if (!bill) return;
+      const cust = appData.customers.find(c => c.id === bill.customerId);
+      const isLunas = bill.status === 'Lunas';
+
+      // Siapkan pesan WhatsApp
+      const waText = [
+        `*STRUK TAGIHAN AIR PDAM SMARTMETER*`,
+        `Periode: ${bill.periode}`,
+        `--------------------------------`,
+        `No. Sambungan : ${bill.noSambungan}`,
+        `Nama : ${bill.nama}`,
+        `Golongan : ${bill.golongan}`,
+        `Stand Meter : ${bill.standAwal} -> ${bill.standAkhir} m3`,
+        `Pemakaian : ${bill.pemakaian} m3`,
+        `--------------------------------`,
+        `Biaya Air : ${formatRp(bill.rincian.subtotal)}`,
+        `Biaya Admin : ${formatRp(bill.rincian.admin)}`,
+        `*TOTAL TAGIHAN : ${formatRp(bill.total)}*`,
+        `Status : *${bill.status.toUpperCase()}*`,
+        isLunas ? `Metode : ${bill.metodeBayar}` : `Mohon segera melakukan pembayaran.`,
+        `--------------------------------`,
+        `Terima kasih atas kepercayaan Anda.`
+      ].join('\n');
+
+      const waNumber = cust && cust.noHp ? cust.noHp.replace(/[^0-9]/g, '') : '';
+      const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(waText)}`;
+
+      openModal(`
+        <div class="px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between shrink-0">
+          <h3 class="text-sm font-extrabold text-slate-800">Struk Thermal 58mm</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">✕</button>
+        </div>
+
+        <div class="p-4 overflow-y-auto bg-slate-100 flex flex-col items-center gap-4">
+          <!-- Kertas Struk Thermal -->
+          <div id="thermal-receipt-printable" class="w-full max-w-[270px] bg-white p-4 shadow-md font-mono text-[11px] text-slate-900 leading-relaxed border-y-4 border-dashed border-slate-300">
+            <div class="text-center border-b border-dashed border-slate-400 pb-2 mb-2">
+              <p class="font-bold text-xs">PDAM SMARTMETER</p>
+              <p class="text-[10px]">UNIT ZONA TIMUR</p>
+              <p class="text-[10px]">BUKTI TAGIHAN AIR</p>
+            </div>
+
+            <div class="space-y-0.5 border-b border-dashed border-slate-400 pb-2 mb-2">
+              <div class="flex justify-between"><span>Periode</span><span>${bill.periode}</span></div>
+              <div class="flex justify-between"><span>No. Samb</span><span class="font-bold">${bill.noSambungan}</span></div>
+              <div class="flex justify-between"><span>Nama</span><span class="truncate max-w-[140px] text-right">${bill.nama}</span></div>
+              <div class="flex justify-between"><span>Golongan</span><span>${bill.golongan}</span></div>
+              <div class="flex justify-between"><span>Meter</span><span>${bill.standAwal}-${bill.standAkhir} (${bill.pemakaian}m3)</span></div>
+            </div>
+
+            <div class="space-y-0.5 border-b border-dashed border-slate-400 pb-2 mb-2">
+              ${bill.rincian.blocks.map(bl => bl.m3 > 0 ? `
+                <div class="flex justify-between">
+                  <span>${bl.m3}m3 x ${bl.rate}</span>
+                  <span>${bl.cost.toLocaleString('id-ID')}</span>
+                </div>
+              ` : '').join('')}
+              <div class="flex justify-between">
+                <span>Beban/Admin</span>
+                <span>${bill.rincian.admin.toLocaleString('id-ID')}</span>
+              </div>
+            </div>
+
+            <div class="flex justify-between font-bold text-xs mb-2">
+              <span>TOTAL</span>
+              <span>${formatRp(bill.total)}</span>
+            </div>
+
+            <div class="text-center border-y border-dashed border-slate-400 py-1.5 my-2 font-bold">
+              STATUS: ${bill.status.toUpperCase()}
+              ${isLunas ? `<div class="text-[10px] font-normal">Via ${bill.metodeBayar}</div>` : ''}
+            </div>
+
+            <div class="text-center text-[10px] text-slate-600">
+              <p>Petugas: Budi Santoso</p>
+              <p>${bill.tanggalBayar || bill.tanggalCatat}</p>
+              <p class="mt-1">*** TERIMA KASIH ***</p>
+            </div>
+          </div>
+
+          <!-- Tombol Aksi Cetak & WhatsApp -->
+          <div class="w-full grid grid-cols-2 gap-2.5">
+            <button onclick="window.print()" class="m3-tap py-3 rounded-xl bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+              Cetak / Print
+            </button>
+            <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="m3-tap py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824z"/></svg>
+              Kirim WhatsApp
+            </a>
+          </div>
+        </div>
+      `);
+    }
+
+    // =========================================================================
+    // TAB 4: PELANGGAN & PENGATURAN DATA
+    // =========================================================================
+    function renderPelanggan(container) {
+      container.innerHTML = `
+        <div class="animate-fade-up space-y-4">
+          <!-- Header & Tombol Tambah -->
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-extrabold text-slate-800">Daftar Pelanggan</h2>
+              <p class="text-[11px] text-slate-500">Total ${appData.customers.length} sambungan aktif</p>
+            </div>
+            <button onclick="openAddCustomerModal()" class="m3-tap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0284c7] text-white text-xs font-bold shadow-md shadow-sky-600/20">
+              <span>+ Tambah Pelanggan</span>
+            </button>
+          </div>
+
+          <!-- List Pelanggan -->
+          <div class="space-y-2.5">
+            ${appData.customers.map(c => `
+              <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] font-mono font-bold text-[#0284c7] bg-sky-50 px-2 py-0.5 rounded-md">${c.noSambungan}</span>
+                    <span class="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">${c.golongan}</span>
+                  </div>
+                  <p class="text-sm font-bold text-slate-800 truncate mt-1">${c.nama}</p>
+                  <p class="text-[11px] text-slate-500 truncate">${c.alamat}</p>
+                </div>
+                <div class="shrink-0 text-right">
+                  <span class="text-[10px] text-slate-400 block">Stand Terakhir</span>
+                  <span class="text-xs font-mono font-extrabold text-slate-800">${c.standTerakhir} m³</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Manajemen Data -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+            <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Manajemen Data (Cloudflare Static)</h3>
+            <p class="text-[11px] text-slate-500 leading-relaxed">
+              Seluruh data tersimpan secara lokal di perangkat (<b>localStorage</b>). Anda dapat mengunduh laporan ke CSV atau mereset data demo kapan saja.
+            </p>
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <button onclick="exportReportCSV()" class="m3-tap py-3 px-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-emerald-100">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                Export CSV
+              </button>
+              <button onclick="openResetConfirmModal()" class="m3-tap py-3 px-3 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-rose-100">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                Reset Demo
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Modal Tambah Pelanggan
+    function openAddCustomerModal() {
+      openModal(`
+        <div class="px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-slate-800">Tambah Pelanggan Baru</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">✕</button>
+        </div>
+
+        <form onsubmit="handleAddCustomer(event)" class="p-5 overflow-y-auto space-y-3.5 text-xs">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nama Lengkap</label>
+            <input id="new-cust-nama" type="text" required placeholder="Contoh: Agus Setiawan" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#0284c7]" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">No. HP / WhatsApp</label>
+            <input id="new-cust-hp" type="tel" required placeholder="Contoh: 6281234567890" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#0284c7]" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Alamat Lengkap</label>
+            <input id="new-cust-alamat" type="text" required placeholder="Contoh: Jl. Sudirman No. 10" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#0284c7]" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Golongan Tarif</label>
+              <select id="new-cust-gol" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7]">
+                <option value="R1">R1 - Rumah Tangga</option>
+                <option value="R2">R2 - Menengah</option>
+                <option value="N1">N1 - Niaga</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Stand Awal (m³)</label>
+              <input id="new-cust-stand" type="number" min="0" required value="0" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono focus:outline-none focus:ring-2 focus:ring-[#0284c7]" />
+            </div>
+          </div>
+
+          <button type="submit" class="m3-tap w-full py-3 mt-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-xs shadow-md">
+            Simpan Pelanggan
+          </button>
+        </form>
+      `);
+    }
+
+    function handleAddCustomer(event) {
+      event.preventDefault();
+      const nama = document.getElementById('new-cust-nama').value.trim();
+      const noHp = document.getElementById('new-cust-hp').value.trim();
+      const alamat = document.getElementById('new-cust-alamat').value.trim();
+      const golongan = document.getElementById('new-cust-gol').value;
+      const standAwal = Number(document.getElementById('new-cust-stand').value) || 0;
+
+      // Auto-generate nomor sambungan berikutnya
+      const nextNum = 241 + appData.customers.length;
+      const noSambungan = `01-${String(nextNum).padStart(5, '0')}`;
+
+      appData.customers.push({
+        id: 'c' + Date.now(),
+        noSambungan,
+        nama,
+        noHp,
+        alamat,
+        golongan,
+        standLalu: standAwal,
+        standTerakhir: standAwal
+      });
+
+      saveData();
+      closeModal();
+      showToast(`Pelanggan ${nama} (${noSambungan}) ditambahkan!`, 'success');
+      renderCurrentTab();
+    }
+
+    // Export Laporan CSV
+    function exportReportCSV() {
+      const headers = ['No Sambungan', 'Nama Pelanggan', 'Golongan', 'Periode', 'Stand Awal', 'Stand Akhir', 'Pemakaian (m3)', 'Total Tagihan (Rp)', 'Status', 'Metode Bayar', 'Kondisi Meter'];
+      const rows = appData.bills.map(b => [
+        b.noSambungan,
+        `"${b.nama}"`,
+        b.golongan,
+        b.periode,
+        b.standAwal,
+        b.standAkhir,
+        b.pemakaian,
+        b.total,
+        b.status,
+        b.metodeBayar || '-',
+        `"${b.kondisi}"`
+      ]);
+
+      const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Laporan_PDAM_SmartMeter_${CURRENT_PERIOD.replace(/\s+/g, '_')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('Laporan CSV berhasil diunduh!', 'success');
+    }
+
+    // Modal Konfirmasi Reset Data (Pengganti confirm())
+    function openResetConfirmModal() {
+      openModal(`
+        <div class="p-5 text-center space-y-3">
+          <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+          </div>
+          <h3 class="text-sm font-extrabold text-slate-800">Reset Data Demo?</h3>
+          <p class="text-xs text-slate-500">Semua perubahan akan dihapus dan dikembalikan ke 6 data contoh pelanggan awal.</p>
+          <div class="grid grid-cols-2 gap-2.5 pt-2">
+            <button onclick="closeModal()" class="m3-tap py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Batal</button>
+            <button onclick="executeResetDemo()" class="m3-tap py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs">Ya, Reset</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function executeResetDemo() {
+      appData = getInitialSeedData();
+      saveData();
+      selectedCustomerIdForCatat = '';
+      catatPhotoDataUrl = null;
+      billFilterStatus = 'Semua';
+      billSearchQuery = '';
+      closeModal();
+      updateBottomNavUI();
+      renderCurrentTab();
+      showToast('Data demo berhasil dikembalikan ke kondisi awal!', 'info');
+    }
+
+    // =========================================================================
+    // MODAL HELPERS & INISIALISASI
+    // =========================================================================
+    function openModal(htmlContent) {
+      const overlay = document.getElementById('modal-overlay');
+      const box = document.getElementById('modal-box');
+      box.innerHTML = htmlContent;
+      overlay.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+    }
+
+    // Tutup modal jika klik di luar kotak modal
+    document.getElementById('modal-overlay').addEventListener('click', function(e) {
+      if (e.target === this) closeModal();
+    });
+
+    // Update jam status bar simulasi
+    function updateStatusBarClock() {
+      const el = document.getElementById('clock-status');
+      if (!el) return;
+      const now = new Date();
+      el.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    // Init saat halaman dimuat
+    window.addEventListener('DOMContentLoaded', () => {
+      updateStatusBarClock();
+      setInterval(updateStatusBarClock, 30000);
+      updateBottomNavUI();
+      renderCurrentTab();
+    });
+  </script>
+</body>
+</html>
